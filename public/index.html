@@ -1,1 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pixel Adventure Online</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101b18;color:#f2f7f3;font-family:system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:18px}
+h1{font-size:28px}
+.panel{background:#1d3028;border:1px solid #547565;border-radius:16px;padding:16px;margin:12px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+input,select,button{font:inherit;border-radius:10px;border:1px solid #547565;padding:12px;background:#14231d;color:white}
+input{min-width:0;flex:1}
+button{background:#286849}
+#status{color:#ffd58a}
+#game{width:100%;height:auto;background:#83bd79;border:3px solid #42664b;border-radius:12px;touch-action:none}
+#playArea{display:none}
+#messages{height:130px;overflow:auto;background:#122019;border-radius:9px;padding:8px}
+.controls{display:flex;justify-content:center;gap:8px;margin-top:10px}
+.controls button{min-width:60px}
+.small{font-size:13px;color:#b8cabe}
+</style>
+</head>
+<body>
+<main>
+<h1>🌍 Pixel Adventure Online</h1>
+<p>リアルタイム協力型・2Dドット絵RPG</p>
 
+<section class="panel" id="lobby">
+<h2>冒険者ギルド</h2>
+<div class="row">
+<input id="playerName" maxlength="12" value="冒険者">
+<select id="job">
+<option value="warrior">戦士</option>
+<option value="mage">魔法使い</option>
+<option value="archer">弓使い</option>
+</select>
+</div>
+<p class="small">部屋コードを決めて、友達にも同じコードを伝えてね。</p>
+<div class="row">
+<input id="roomCode" maxlength="8" value="HERO01">
+<button id="join">ワールドに入る</button>
+</div>
+<p id="status">未接続</p>
+</section>
+
+<section id="playArea" class="panel">
+<strong>🌳 はじまりの草原</strong>
+<span id="roomLabel"></span>
+<canvas id="game" width="720" height="480"></canvas>
+<p class="small">キーボード：WASD / 矢印キー　iPad：下のボタン</p>
+<div class="controls"><button data-dir="up">▲</button></div>
+<div class="controls">
+<button data-dir="left">◀</button>
+<button data-dir="down">▼</button>
+<button data-dir="right">▶</button>
+</div>
+<h3>冒険者 <span id="count">0</span>人</h3>
+<div id="players"></div>
+<h3>チャット</h3>
+<div id="messages"></div>
+<div class="row">
+<input id="chatInput" maxlength="100" placeholder="メッセージを入力">
+<button id="sendChat">送信</button>
+</div>
+</section>
+</main>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const canvas=$("game"),ctx=canvas.getContext("2d");
+let socket=null,myId=null,players=[],x=360,y=300,lastMove=0;
+const colors={warrior:"#e9e4d2",mage:"#b9a5ff",archer:"#f4c76b"};
+const labels={warrior:"戦士",mage:"魔法使い",archer:"弓使い"};
+
+function say(text){
+const line=document.createElement("div");
+line.textContent=text;
+$("messages").appendChild(line);
+$("messages").scrollTop=$("messages").scrollHeight;
+}
+function send(data){
+if(socket&&socket.readyState===WebSocket.OPEN)
+socket.send(JSON.stringify(data));
+}
+function connect(){
+const protocol=location.protocol==="https:"?"wss:":"ws:";
+socket=new WebSocket(`${protocol}//${location.host}`);
+$("status").textContent="サーバーに接続中…";
+socket.onopen=()=>send({
+type:"join",
+code:$("roomCode").value.trim().toUpperCase(),
+name:$("playerName").value.trim()||"冒険者",
+job:$("job").value
+});
+socket.onmessage=event=>{
+let data;
+try{data=JSON.parse(event.data)}catch{return}
+if(data.type==="joined"){
+myId=data.id;players=data.players;
+$("status").textContent="接続しました！";
+$("roomLabel").textContent="部屋："+data.code;
+$("lobby").style.display="none";
+$("playArea").style.display="block";
+draw();updatePlayers();
+}else if(data.type==="players"){
+players=data.players;draw();updatePlayers();
+}else if(data.type==="chat"){
+say(data.name+": "+data.text);
+}else if(data.type==="system"){
+say("【お知らせ】"+data.text);
+}else if(data.type==="error"){
+$("status").textContent=data.message;
+socket.close();
+}
+};
+socket.onerror=()=>$("status").textContent="接続できません。サーバーを確認してね。";
+}
+function updatePlayers(){
+$("count").textContent=players.length;
+$("players").textContent=players.map(p=>
+`${p.name}（${labels[p.job]||"冒険者"}）`
+).join("、");
+}
+function draw(){
+ctx.clearRect(0,0,720,480);
+ctx.fillStyle="#83bd79";
+ctx.fillRect(0,0,720,480);
+ctx.fillStyle="#9bcf88";
+for(let yy=18;yy<480;yy+=42)
+for(let xx=18;xx<720;xx+=48)
+ctx.fillRect(xx+(yy%3)*3,yy,3,3);
+ctx.fillStyle="#d8c48a";
+ctx.fillRect(0,215,720,48);
+ctx.fillRect(330,0,52,480);
+for(const [tx,ty] of [[90,90],[610,100],[120,380],[600,370],[250,70],[500,420]]){
+ctx.fillStyle="#6a4b32";ctx.fillRect(tx+9,ty+20,8,17);
+ctx.fillStyle="#286b42";ctx.fillRect(tx,ty,26,25);
+ctx.fillStyle="#398a50";ctx.fillRect(tx+5,ty-5,16,16);
+}
+for(const p of players){
+ctx.fillStyle=colors[p.job]||"#fff";
+ctx.fillRect(p.x-8,p.y-8,16,18);
+ctx.fillStyle="#29352d";
+ctx.fillRect(p.x-5,p.y-4,3,3);
+ctx.fillRect(p.x+2,p.y-4,3,3);
+ctx.fillStyle="#14231d";
+ctx.font="12px sans-serif";
+ctx.textAlign="center";
+ctx.fillText(p.name+(p.id===myId?" ★":""),p.x,p.y-14);
+}
+}
+function move(dx,dy){
+if(!myId)return;
+x=Math.max(18,Math.min(702,x+dx));
+y=Math.max(18,Math.min(462,y+dy));
+const me=players.find(p=>p.id===myId);
+if(me){me.x=x;me.y=y;}
+draw();
+const now=Date.now();
+if(now-lastMove>35){
+send({type:"move",x,y});
+lastMove=now;
+}
+}
+const keys={
+ArrowUp:[0,-5],w:[0,-5],
+ArrowDown:[0,5],s:[0,5],
+ArrowLeft:[-5,0],a:[-5,0],
+ArrowRight:[5,0],d:[5,0]
+};
+document.addEventListener("keydown",e=>{
+const d=keys[e.key];
+if(d&&myId){e.preventDefault();move(d[0],d[1]);}
+});
+document.querySelectorAll("[data-dir]").forEach(btn=>{
+const dirs={up:[0,-5],down:[0,5],left:[-5,0],right:[5,0]};
+const d=dirs[btn.dataset.dir];
+btn.addEventListener("click",()=>move(d[0],d[1]));
+});
+$("join").addEventListener("click",connect);
+$("sendChat").addEventListener("click",()=>{
+const text=$("chatInput").value.trim();
+if(text){
+send({type:"chat",text});
+say("自分: "+text);
+$("chatInput").value="";
+}
+});
+$("chatInput").addEventListener("keydown",e=>{
+if(e.key==="Enter")$("sendChat").click();
+});
+draw();
+})();
+</script>
+</body>
+</html>
