@@ -1,0 +1,9 @@
+{
+  "name": "pixel-adventure-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A small real-time multiplayer 2D RPG starter",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}
